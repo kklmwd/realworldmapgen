@@ -12,6 +12,10 @@ Open `index.html` in a current version of Chrome, Edge, Firefox or Safari (WebGL
 - **Biome maps:** sixteen surfaces blended by climate into land and sea, or as a patchwork. Load a black and white image to use your own coastline (white is land).
 - **Single surface and swatch sheet:** one material on its own, or all sixteen side by side.
 
+## Working scale
+
+You work on a small copy of the map (1/8 scale by default, set on the Map tab). Edits draw a coarse frame first and sharpen when you stop. Full detail shows the real export pixels for the area in view. Export always renders at the full size you choose.
+
 ## Exports
 
 | Map | Format |

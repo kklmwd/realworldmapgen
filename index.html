@@ -32,7 +32,7 @@ button:disabled{opacity:.45;cursor:default}
 @media(max-width:760px){body{grid-template:minmax(0,46fr) minmax(0,54fr)/minmax(0,1fr)}}
 </style>
 <main id="stage"><canvas id="view" aria-label="Texture preview. Drag to pan, pinch or scroll to zoom."></canvas>
-<div id="zoom"><button id="fit">Fit</button><button id="one">Actual pixels</button><span id="zv"></span></div>
+<div id="zoom"><button id="fit">Fit</button><button id="one" aria-pressed="false">Full detail</button><span id="zv"></span></div>
 <div id="chan" role="group" aria-label="Map shown"></div><p id="msg">Preparing the surfaces...</p></main>
 <style>
 #panel{display:grid;grid-template-rows:auto auto minmax(0,1fr);border-left:1px solid var(--line)}
@@ -68,6 +68,7 @@ select{width:100%}
 <div id="solo"><h2>Surface</h2><select id="pick" aria-label="Single surface"></select></div>
 <div id="g2"></div><div id="g0"></div>
 <div id="maskbox"><h2>Your own coastline</h2><p>Load a black and white image: white is land, black is sea. The kit fills it with terrain.</p><div class="row"><label class="file">Load land mask<input id="mask-file" type="file" accept="image/*"></label><button id="unmask" hidden>Remove mask</button></div></div>
+<h2>Working scale</h2><select id="work" aria-label="Working scale"><option value="8">1/8, lightest</option><option value="4">1/4, sharper when zoomed in</option><option value="2">1/2, heavier</option></select><p>Only changes the preview. Full detail shows the real export pixels for the area in view.</p>
 <h2>Seed</h2><input id="seed" type="number" min="0" max="99999" aria-label="Seed"></section>
 <section class="pane" id="p1" hidden><h2>Palette</h2><div class="row" id="pals"></div><div id="qlook"><div class="row" id="themes"></div><div id="qcols"></div><div id="g3"></div></div><div id="g1"></div></section>
 <section class="pane" id="p2" hidden><div id="g4"></div><div id="biom"><p>Amount sets how much of the map a surface claims. The two colours are its base and its accent. Shape opens the texture recipe.</p><div id="mats"></div></div></section>
@@ -75,7 +76,7 @@ select{width:100%}
 <h2>Maps</h2><div id="outs"></div>
 <h2>Normal map green channel</h2><select id="dx" aria-label="Normal map format"><option value="1">DirectX, for Unreal</option><option value="0">OpenGL, for Unity and Blender</option></select>
 <button id="go">Export</button><div id="run" hidden><p id="stat" role="status"></p><progress id="bar" max="1" value="0"></progress><div class="row"><button id="stop">Cancel</button><button id="save" hidden>Save file</button></div></div><p id="err" role="alert"></p>
-<p>In the preview, the greyed area shows how the texture repeats.</p><p>Every map tiles left to right and top to bottom. 8K files are large, so export on a computer if a phone runs out of memory.</p>
+<p>Export always renders at the size chosen here, whatever scale you work at.</p><p>In the preview, the greyed area shows how the texture repeats.</p><p>Every map tiles left to right and top to bottom. 8K files are large, so export on a computer if a phone runs out of memory.</p>
 <h2>Recipe</h2><p>Saves every setting, so you can rebuild the same texture later. A land mask is not included.</p><div class="row"><button id="rsave">Save recipe</button><label class="file">Load recipe<input id="recipe-file" type="file" accept=".json"></label></div></section></aside>
 
 <script id="fs1" type="x">#version 300 es
@@ -112,6 +113,7 @@ S mat(int i,vec2 q){vec4 a=A[i],b=B[i],k=C[i],d=D[i];uint s=uint(i)*40u+100u;flo
  if(k.z>0.){float g=F(9.);f=k.w*g*.35;v=fade(f*1.3);if(v>0.){float ph=(fbm(q,g,7,s+34u)+.2*q.y*0.)*k.w;n=dune(ph)-.5;t+=k.z*v*n*.8;h+=k.z*v*n*.5/f;m+=k.z*v*n2(vec2(q.x,q.y),g,s+38u)*n;}}
  vec3 c=mix(c1[i],c2[i],clamp(.28+m*1.1,0.,1.));
  return S(c*(1.+contrast*t),h,t,clamp(d.x-.18*t,.04,1.));}
+#ifdef QUIET
 // ---- quiet ground
 float rim(vec2 q){vec2 e=abs(q/vec2(asp,1)-.5)*2.;return max(e.x,e.y);}
 float room(vec2 q){return mix(1.,smoothstep(.38,.8,rim(q)),clear);}
@@ -166,7 +168,10 @@ void quiet(vec2 q){float h=0.,t=0.,v,f,n;int dom=1;
  o0=vec4(clamp(c,0.,1.),clamp(rough-.2*t,.04,1.));uint H=uint(clamp(.3+h*8.,0.,.999999)*16777215.);
  o1=vec4(float(H>>16),float((H>>8)&255u),float(H&255u),255.)/255.;o2=vec4(idc[dom],clamp(.5+contrast*t*.5,0.,1.));}
 void main(){vec2 q=org+gl_FragCoord.xy*px;q=fract(q/vec2(asp,1))*vec2(asp,1);
- if(mode==4){quiet(q);return;}
+ quiet(q);
+}
+#else
+void main(){vec2 q=org+gl_FragCoord.xy*px;q=fract(q/vec2(asp,1))*vec2(asp,1);
  float w[16];for(int i=0;i<16;i++)w[i]=0.;float land=1.,macro=.5,depth=0.,R=max(1.,floor(region+.5));
  if(mode==3){int col=asp==2?8:4;vec2 g=floor(q*(asp==2?vec2(4,2):vec2(4)));int i=int(g.y)*col+int(g.x);w[clamp(i,0,15)]=1.;if(i==0){land=0.;depth=.5;}}
  else if(mode==2){w[pick]=1.;if(pick==0){land=0.;depth=.6;}}
@@ -195,12 +200,21 @@ void main(){vec2 q=org+gl_FragCoord.xy*px;q=fract(q/vec2(asp,1))*vec2(asp,1);
  uint H=uint(clamp(macro+o.h*8.,0.,.999999)*16777215.);
  o1=vec4(float(H>>16),float((H>>8)&255u),float(H&255u),255.*land)/255.;
  o2=vec4(idc[dom],clamp(.5+contrast*o.t*.5,0.,1.));}
+#endif
+</script>
+<script id="fs3" type="x">#version 300 es
+precision highp float;
+// shows the latest render, and the small whole-map copy wherever that render does not reach
+out vec4 o;uniform sampler2D t0,t1;uniform vec3 view,rect;uniform vec2 rsz;uniform float asp,H;
+void main(){vec2 q=view.xy+vec2(gl_FragCoord.x,H-gl_FragCoord.y)*view.z,u=(q-rect.xy)/(rect.z*rsz);
+ vec3 c=u.x>=0.&&u.y>=0.&&u.x<=1.&&u.y<=1.?texture(t0,u).rgb:texture(t1,q/vec2(asp,1)).rgb;
+ if(q.x<0.||q.y<0.||q.x>asp||q.y>1.)c=mix(c,vec3(.5),.72);o=vec4(c,1);}
 </script>
 <script id="fs2" type="x">#version 300 es
 precision highp float;precision highp int;
-out vec4 o;uniform sampler2D t0,t1,t2;uniform float px,relief,light,ang;uniform int chan,flipH;uniform vec3 box;uniform bool dx,raw;
+out vec4 o;uniform sampler2D t0,t1,t2;uniform float px,relief,light,ang;uniform int chan;uniform bool dx,raw;
 float H(ivec2 p){vec3 v=floor(texelFetch(t1,p,0).rgb*255.+.5);return (v.r*65536.+v.g*256.+v.b)/16777215.;}
-void main(){ivec2 p=ivec2(gl_FragCoord.xy);if(flipH>0)p.y=flipH-1-p.y;p+=8;
+void main(){ivec2 p=ivec2(gl_FragCoord.xy)+8;
  vec4 a=texelFetch(t0,p,0),b=texelFetch(t2,p,0);float h=H(p),k=relief/(px*8.);
  vec2 g=vec2(H(p+ivec2(1,0))-H(p-ivec2(1,0)),H(p+ivec2(0,1))-H(p-ivec2(0,1)))*.5*k;
  vec3 n=normalize(vec3(-g.x,g.y,1.)),l=normalize(vec3(cos(ang),sin(ang),1.1));
@@ -211,8 +225,7 @@ void main(){ivec2 p=ivec2(gl_FragCoord.xy);if(flipH>0)p.y=flipH-1-p.y;p+=8;
  else if(chan==3)o=vec4(vec3(a.a),1);
  else if(chan==4){float m=0.;for(int i=0;i<8;i++){float t=float(i)*.785398;vec2 d=vec2(cos(t),sin(t));m+=(H(p+ivec2(round(d*2.)))-h)*.5+(H(p+ivec2(round(d*6.)))-h)/6.;}o=vec4(vec3(clamp(.82-m*k*.055,0.,1.)),1);}
  else if(chan==5)o=vec4(vec3(clamp(b.a+(sh-1.)*.32,0.,1.)),1);
- else o=vec4(b.rgb,1);
- if(!raw){vec2 q=box.xy+vec2(p-8)*px;if(q.x<0.||q.y<0.||q.x>box.z||q.y>1.)o.rgb=mix(o.rgb,vec3(.5),.72);}}
+ else o=vec4(b.rgb,1);}
 </script>
 <script>
 {
@@ -282,48 +295,83 @@ const setPal=(s,n)=>pal(n).forEach((c,i)=>s.mats[i].c=c);
 // ---- WebGL
 const cv=$('view'),gl=cv.getContext('webgl2',{antialias:false,alpha:false,preserveDrawingBuffer:true,powerPreference:'high-performance'});
 const say=t=>{$('msg').hidden=!t;$('msg').textContent=t||''};
-let P1,P2,buf,mtex,drawOK=false;const B8=8;
-function prog(fs){const p=gl.createProgram();for(const[t,s]of[[gl.VERTEX_SHADER,'#version 300 es\nvoid main(){vec2 p=vec2(gl_VertexID&1,gl_VertexID>>1)*4.-1.;gl_Position=vec4(p,0,1);}'],[gl.FRAGMENT_SHADER,$(fs).textContent.trim()]]){const h=gl.createShader(t);gl.shaderSource(h,s);gl.compileShader(h);if(!gl.getShaderParameter(h,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(h));gl.attachShader(p,h)}gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));
+let P1={},P2,P3,mtex,drawOK=false;const B8=8;
+const par=gl?.getExtension('KHR_parallel_shader_compile'),wait=t=>new Promise(r=>setTimeout(r,t));
+async function prog(fs,def=''){const p=gl.createProgram(),hs=[[gl.VERTEX_SHADER,'#version 300 es\nvoid main(){vec2 p=vec2(gl_VertexID&1,gl_VertexID>>1)*4.-1.;gl_Position=vec4(p,0,1);}'],[gl.FRAGMENT_SHADER,$(fs).textContent.trim().replace('\n','\n'+def+'\n')]].map(([t,src])=>{const h=gl.createShader(t);gl.shaderSource(h,src);gl.compileShader(h);gl.attachShader(p,h);return h});gl.linkProgram(p);
+ if(par)while(!gl.getProgramParameter(p,par.COMPLETION_STATUS_KHR)&&!gl.isContextLost())await wait(15);
+ if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(hs.map(h=>gl.getShaderInfoLog(h)).join('')+gl.getProgramInfoLog(p));
  const u={};for(let i=0,n=gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);i<n;i++){const a=gl.getActiveUniform(p,i).name;u[a.replace('[0]','')]=gl.getUniformLocation(p,a)}return{p,u}}
+const kind=()=>S.mode===4?'quiet':'biome';
+// each shader compiles the first time its mode is used
+async function need(){const k=kind();if(!P1[k]){say('Preparing the surfaces...');P1[k]=await prog('fs1',k==='quiet'?'#define QUIET':'');say()}}
 function tex(w,h){const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);gl.texStorage2D(gl.TEXTURE_2D,1,gl.RGBA8,w,h);for(const k of[gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,k,gl.NEAREST);return t}
 function fbo(w,h,n){const t=[...Array(n)].map(()=>tex(w,h)),f=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,f);t.forEach((x,i)=>gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0+i,gl.TEXTURE_2D,x,0));gl.drawBuffers(t.map((_,i)=>gl.COLOR_ATTACHMENT0+i));return{f,t,w,h,free(){t.forEach(x=>gl.deleteTexture(x));gl.deleteFramebuffer(f)}}}
 const dims=()=>S.size.split('x').map(Number),aspect=()=>{const[w,h]=dims();return w/h};
-function pass1(b,x,y,px){const{p,u}=P1,s=S;gl.bindFramebuffer(gl.FRAMEBUFFER,b.f);gl.viewport(0,0,b.w,b.h);gl.useProgram(p);
+function pass1(b,x,y,px,cut){const{p,u}=P1[kind()],s=S;if(cut){gl.enable(gl.SCISSOR_TEST);gl.scissor(...cut)}gl.bindFramebuffer(gl.FRAMEBUFFER,b.f);gl.viewport(0,0,b.w,b.h);gl.useProgram(p);
  gl.uniform2f(u.org,x-B8*px,y-B8*px);gl.uniform1f(u.px,px);gl.uniform1i(u.asp,aspect());gl.uniform1i(u.mode,s.mode);gl.uniform1i(u.pick,s.pick);gl.uniform1ui(u.seed,s.seed);
  for(const k of['scale','region','sea','coast','band','soft','contrast','sat','unify','mount','light',...Q.map(g=>g[1])])gl.uniform1f(u[k],s[k]);
  const f=(n,g)=>s.mats.flatMap(g),r=(m,a,b)=>[...m.r[a],...m.r[b]];
  gl.uniform4fv(u.A,f(0,m=>r(m,0,1)));gl.uniform4fv(u.B,f(0,m=>r(m,2,3)));gl.uniform4fv(u.C,f(0,m=>r(m,4,5)));gl.uniform4fv(u.D,f(0,m=>[m.rough,m.mot,m.amt,0]));
  gl.uniform3fv(u.E,M.flatMap(m=>m.slice(15,18)));gl.uniform3fv(u.c1,f(0,m=>hex(m.c[0].slice(1))));gl.uniform3fv(u.c2,f(0,m=>hex(m.c[1].slice(1))));gl.uniform3fv(u.idc,IDC.flatMap(hex));gl.uniform3fv(u.tint,hex(s.tint.slice(1)));
  gl.uniform1f(u.ang,s.ang*Math.PI/180);gl.uniform3fv(u.qc,s.qc.flatMap(c=>hex(c.slice(1))));gl.uniform1i(u.useMask,maskImg?1:0);gl.uniform1i(u.mask,3);gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,mtex);gl.activeTexture(gl.TEXTURE0);
- gl.drawArrays(gl.TRIANGLES,0,3)}
-function pass2(b,to,w,h,px,c,flip,raw,x=0,y=0){const{p,u}=P2;gl.bindFramebuffer(gl.FRAMEBUFFER,to);gl.viewport(0,0,w,h);gl.useProgram(p);
+ gl.drawArrays(gl.TRIANGLES,0,3);if(cut)gl.disable(gl.SCISSOR_TEST)}
+function pass2(b,to,w,h,px,c,raw){const{p,u}=P2;gl.bindFramebuffer(gl.FRAMEBUFFER,to);gl.viewport(0,0,w,h);gl.useProgram(p);
  for(let i=0;i<3;i++){gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,b.t[i]);gl.uniform1i(u['t'+i],i)}gl.activeTexture(gl.TEXTURE0);
- gl.uniform1f(u.px,px);gl.uniform1f(u.relief,S.relief);gl.uniform1f(u.light,S.light);gl.uniform1f(u.ang,S.ang*Math.PI/180);gl.uniform1i(u.chan,c);gl.uniform1i(u.flipH,flip?h:0);gl.uniform1i(u.dx,+S.dx);gl.uniform1i(u.raw,raw?1:0);gl.uniform3f(u.box,x,y,aspect());
+ gl.uniform1f(u.px,px);gl.uniform1f(u.relief,S.relief);gl.uniform1f(u.light,S.light);gl.uniform1f(u.ang,S.ang*Math.PI/180);gl.uniform1i(u.chan,c);gl.uniform1i(u.dx,+S.dx);gl.uniform1i(u.raw,raw?1:0);
  gl.drawArrays(gl.TRIANGLES,0,3)}
-function setMask(img){maskImg=img;$('unmask').hidden=!img;gl.activeTexture(gl.TEXTURE3);gl.deleteTexture(mtex);mtex=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,mtex);
+let maskV=0;function setMask(img){maskImg=img;maskV++;$('unmask').hidden=!img;gl.activeTexture(gl.TEXTURE3);gl.deleteTexture(mtex);mtex=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,mtex);
  if(img){gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,img);gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR)}else gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
  gl.activeTexture(gl.TEXTURE0)}
 
-// ---- preview. view.z is map heights per device pixel
-let raf=0,tick=0,busy=false;
+// ---- preview. Work happens on small copies of the map; only export renders at full size.
+// Panning and zooming just move the last render. Edits draw a coarse frame first, then sharpen once input stops.
+// view.z is map heights per screen pixel
+const WS='wmtk-work';let work=8;try{work=[8,4,2].find(v=>v===+localStorage.getItem(WS))||8}catch{}
+let busy=false,full=false,cur=null,slots={},running=false,edited=true,stale=true,far=true,ver=0,lastIn=0,coarse=3,keyA='';
 const dpr=()=>Math.min(devicePixelRatio||1,2),minPx=()=>1/dims()[1];
 const fitPx=()=>Math.max(1/(cv.clientHeight*dpr()),aspect()/(cv.clientWidth*dpr()));
-function draw(q){if(!drawOK||busy||!cv.clientWidth)return;view.z=Math.min(Math.max(view.z||fitPx(),minPx()),fitPx()*1.6);
- const w=Math.round(cv.clientWidth*dpr()/q),h=Math.round(cv.clientHeight*dpr()/q),px=view.z*q;
- if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}
- if(!buf||buf.w!==w+16||buf.h!==h+16){buf?.free();buf=fbo(w+16,h+16,3)}
- pass1(buf,view.x-w*px/2,view.y-h*px/2,px);pass2(buf,null,w,h,px,chan,true,false,view.x-w*px/2,view.y-h*px/2);
- $('zv').textContent=Math.max(1,Math.round(100*minPx()/view.z))+'% of '+S.size.replace('x',' x ')}
-function redraw(){if(!raf)raf=requestAnimationFrame(()=>{raf=0;draw(2)});clearTimeout(tick);tick=setTimeout(()=>draw(1),160)}
-const recenter=()=>{view={x:aspect()/2,y:.5,z:0}};
+const clampZ=()=>view.z=Math.min(Math.max(view.z||fitPx(),minPx()),fitPx()*1.6);
+const workPx=()=>full?minPx():1/Math.max(Math.min(1024,dims()[1]),dims()[1]/work);
+// settings that change the terrain itself; relief, map shown and normal format only need the cheap second pass
+const key=()=>{const{relief,dx,outs,light,ang,...k}=S;return JSON.stringify(k)+maskV+(S.mode===4?light+'/'+ang:'')};
+function slot(n,w,h){let s=slots[n];if(s&&s.w===w&&s.h===h)return s;if(s){s.G.free();s.C.free();if(cur===s)cur=null}
+ s={w,h,G:fbo(w+16,h+16,3),C:fbo(w,h,1),ok:false};gl.bindTexture(gl.TEXTURE_2D,s.C.t[0]);for(const k of[gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,k,gl.LINEAR);return slots[n]=s}
+function tint(s){if(!s?.ok)return;pass2(s.G,s.C.f,s.w,s.h,s.px,chan,false);s.at=[s.x,s.y,s.px]}
+function show(){if(!drawOK||!cv.clientWidth)return;clampZ();const w=Math.round(cv.clientWidth*dpr()),h=Math.round(cv.clientHeight*dpr());if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}
+ $('zv').textContent=Math.max(1,Math.round(100*minPx()/view.z))+'% of '+S.size.replace('x',' x ');
+ const m=slots.map,c=cur?.at?cur:m;if(!c?.at)return;const{p,u}=P3;gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,w,h);gl.useProgram(p);
+ [c,m?.at?m:c].forEach((s,i)=>{gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,s.C.t[0]);gl.uniform1i(u['t'+i],i)});gl.activeTexture(gl.TEXTURE0);
+ gl.uniform3f(u.view,view.x-w*view.z/2,view.y-h*view.z/2,view.z);gl.uniform3f(u.rect,...c.at);gl.uniform2f(u.rsz,c.w,c.h);gl.uniform1f(u.asp,aspect());gl.uniform1f(u.H,h);gl.drawArrays(gl.TRIANGLES,0,3)}
+let raf=0;const paint=()=>{if(!raf)raf=requestAnimationFrame(()=>{raf=0;show()})};
+// waits for the graphics chip without blocking the page
+async function gpu(){const f=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);gl.flush();for(;;){await wait(4);if(gl.isContextLost()||!f)break;const s=gl.clientWaitSync(f,0,0);if(s===gl.ALREADY_SIGNALED||s===gl.CONDITION_SATISFIED||s===gl.WAIT_FAILED)break}gl.deleteSync(f)}
+function frame(q){const px=Math.max(view.z,workPx())*q,W=cv.clientWidth*dpr()*view.z,H=cv.clientHeight*dpr()*view.z,w=Math.max(8,Math.ceil(W/px)),h=Math.max(8,Math.ceil(H/px));return[w,h,view.x-w*px/2,view.y-h*px/2,px]}
+async function tiles(s,x,y,px,T,v){s.ok=false;for(let j=0;j<s.h+16;j+=T)for(let i=0;i<s.w+16;i+=T){pass1(s.G,x,y,px,[i,j,T,T]);await gpu();if(v!==ver||busy||!drawOK)return false}Object.assign(s,{x,y,px,ok:true});return true}
+async function pump(){if(running||!drawOK)return;running=true;
+ try{while(drawOK&&!busy&&cv.clientWidth){clampZ();await need();if(!drawOK||busy)break;
+  if(edited){edited=false;const[w,h,x,y,px]=frame(coarse),s=slot('quick',w,h),t=performance.now();pass1(s.G,x,y,px);Object.assign(s,{x,y,px,ok:true});tint(s);await gpu();if(slots.quick!==s)continue;cur=s;show();
+   const ms=performance.now()-t;if(ms>70&&coarse<8)coarse=Math.min(8,coarse*1.4);else if(ms<22&&coarse>1.5)coarse/=1.4;await wait(0);continue}
+  const idle=performance.now()-lastIn;if((stale||far)&&idle<200){await wait(Math.min(60,200-idle+5));continue}
+  if(stale){const v=ver,[w,h,x,y,px]=frame(1);if(await tiles(slot('sharp',w,h),x,y,px,256,v)){stale=false;cur=slots.sharp;tint(cur);show()}continue}
+  if(far){const v=ver,a=aspect();if(await tiles(slot('map',512*a,512),0,0,1/512,256,v)){far=false;const m=slots.map;gl.bindTexture(gl.TEXTURE_2D,m.C.t[0]);tint(m);show()}continue}
+  break}}catch(e){console.error(e);say('The surfaces could not start on this graphics chip.')}running=false}
+const touch=()=>{lastIn=performance.now();ver++;stale=true;pump()};
+// the view moved: reuse what is drawn, sharpen later
+const moved=()=>{paint();touch()};
+// a setting changed: redraw only what it affects
+function redraw(){if(!drawOK)return;const k=key();if(k!==keyA){keyA=k;edited=far=true;touch()}else{for(const n in slots)tint(slots[n]);paint();if(stale)pump()}}
+const setFull=v=>{full=v;$('one').setAttribute('aria-pressed',v)};
+const recenter=()=>{view={x:aspect()/2,y:.5,z:0};cur=null;if(slots.map)slots.map.at=null;edited=far=true;touch()};
 const pts=new Map;
 cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId);pts.set(e.pointerId,[e.offsetX,e.offsetY])};
 cv.onpointerup=cv.onpointercancel=e=>pts.delete(e.pointerId);
-const zoomAt=(x,y,k)=>{const d=dpr(),ox=(x-cv.clientWidth/2)*d,oy=(y-cv.clientHeight/2)*d,z=Math.min(Math.max(view.z*k,minPx()),fitPx()*1.6);view.x+=ox*(view.z-z);view.y+=oy*(view.z-z);view.z=z;redraw()};
+const zoomAt=(x,y,k)=>{const d=dpr(),ox=(x-cv.clientWidth/2)*d,oy=(y-cv.clientHeight/2)*d,z=Math.min(Math.max(view.z*k,minPx()),fitPx()*1.6);if(k>1)setFull(false);view.x+=ox*(view.z-z);view.y+=oy*(view.z-z);view.z=z;moved()};
 cv.onpointermove=e=>{const a=pts.get(e.pointerId);if(!a)return;const b=[e.offsetX,e.offsetY],d=dpr(),n=pts.size;view.x-=(b[0]-a[0])*d*view.z/n;view.y-=(b[1]-a[1])*d*view.z/n;
- if(n===2){const o=[...pts].find(([i])=>i!==e.pointerId)[1],r=p=>Math.hypot(p[0]-o[0],p[1]-o[1])||1;zoomAt((o[0]+b[0])/2,(o[1]+b[1])/2,r(a)/r(b))}pts.set(e.pointerId,b);redraw()};
+ if(n===2){const o=[...pts].find(([i])=>i!==e.pointerId)[1],r=p=>Math.hypot(p[0]-o[0],p[1]-o[1])||1;zoomAt((o[0]+b[0])/2,(o[1]+b[1])/2,r(a)/r(b))}pts.set(e.pointerId,b);moved()};
 cv.addEventListener('wheel',e=>{e.preventDefault();zoomAt(e.offsetX,e.offsetY,Math.exp(e.deltaY*.0015))},{passive:false});
-$('fit').onclick=()=>{recenter();redraw()};$('one').onclick=()=>{view.z=minPx();redraw()};
+$('fit').onclick=()=>{setFull(false);view={x:aspect()/2,y:.5,z:0};moved()};$('one').onclick=()=>{setFull(!full);if(full)view.z=minPx();moved()};
+
+$('work').value=work;$('work').onchange=e=>{work=+e.target.value;try{localStorage.setItem(WS,work)}catch{}setFull(false);touch()};
 
 // ---- interface
 const keep=()=>{try{localStorage.setItem(NS,JSON.stringify(S))}catch{}};
@@ -384,10 +432,10 @@ function zip(fs){const out=[],cd=[];let off=0;const te=new TextEncoder,d=new Dat
   const l=mk(false);cd.push(mk(true));out.push(l,f.blob);off+=l.length+f.blob.size}
  const cl=cd.reduce((a,b)=>a+b.length,0),e=new Uint8Array(22),v=new DataView(e.buffer);v.setUint32(0,0x06054b50,true);v.setUint16(8,fs.length,true);v.setUint16(10,fs.length,true);v.setUint32(12,cl,true);v.setUint32(16,off,true);return new Blob([...out,...cd,e],{type:'application/zip'})}
 let stop=false,file=null,dl=null;const nap=()=>new Promise(r=>setTimeout(r));
-async function render(list,on){const[W,H]=dims(),T=512,px=1/H,a=fbo(T+16,T+16,3),b=fbo(T,T,1),px4=new Uint8Array(T*T*4);
+async function render(list,on){await need();const[W,H]=dims(),T=512,px=1/H,a=fbo(T+16,T+16,3),b=fbo(T,T,1),px4=new Uint8Array(T*T*4);
  const enc=list.map(i=>new Png(W,H,OUT[i][3])),st=enc.map(e=>new Uint8Array(W*T*e.ch));
  try{for(let y=0;y<H;y+=T){for(let x=0;x<W;x+=T){if(stop)throw Error('stop');pass1(a,x*px,y*px,px);
-   list.forEach((c,i)=>{pass2(a,b.f,T,T,px,c,false,true);gl.readPixels(0,0,T,T,gl.RGBA,gl.UNSIGNED_BYTE,px4);const n=enc[i].ch,s=st[i];for(let r=0;r<T;r++){let o=(r*W+x)*n,q=r*T*4;for(let k=0;k<T;k++,q+=4,o+=n){s[o]=px4[q];if(n>1)s[o+1]=px4[q+1];if(n>2)s[o+2]=px4[q+2]}}});
+   list.forEach((c,i)=>{pass2(a,b.f,T,T,px,c,true);gl.readPixels(0,0,T,T,gl.RGBA,gl.UNSIGNED_BYTE,px4);const n=enc[i].ch,s=st[i];for(let r=0;r<T;r++){let o=(r*W+x)*n,q=r*T*4;for(let k=0;k<T;k++,q+=4,o+=n){s[o]=px4[q];if(n>1)s[o+1]=px4[q+1];if(n>2)s[o+2]=px4[q+2]}}});
    if(gl.isContextLost())throw Error('gpu');on((y*W+(x+T)*T)/(W*H));await nap()}
   for(let i=0;i<enc.length;i++)await enc[i].rows(st[i],T)}
   const r=[];for(let i=0;i<enc.length;i++){const blob=await enc[i].end();r.push({name:`${OUT[list[i]][1]}_${W}x${H}.png`,blob,crc:~enc[i].crc>>>0})}return r}
@@ -400,17 +448,17 @@ async function save(){if(!file)return;fail();if(!window.claude?.use){const a=doc
 $('go').onclick=async()=>{fail();if(!self.CompressionStream)return fail('This browser is too old to write PNG files here. Update it, or use another one.');busy=true;stop=false;file=null;btn();$('panel').querySelectorAll('.pane input,.pane select,#undo,#dice').forEach(e=>e.disabled=true);$('run').hidden=false;$('stop').hidden=false;$('save').hidden=true;const t=performance.now();
  try{const fs=await render(S.outs,p=>{$('bar').value=p;$('stat').textContent=`Rendering ${Math.round(p*100)}%`});const n=`worldmap_seed${S.seed}`;file=fs.length===1?{name:n+'_'+fs[0].name,blob:fs[0].blob}:{name:`${n}_${S.size}.zip`,blob:zip(fs)};$('stat').textContent=`Ready: ${file.name}, ${mb(file.blob.size)}, ${Math.round((performance.now()-t)/1000)} seconds.`;$('save').hidden=false}
  catch(e){$('run').hidden=e.message==='stop';if(e.message!=='stop'){$('stat').textContent='';fail('The export stopped because this device ran out of graphics or memory. Export fewer maps or a smaller size.')}}
- busy=false;$('stop').hidden=true;$('panel').querySelectorAll('.pane input,.pane select,#dice').forEach(e=>e.disabled=false);$('undo').disabled=!hist.length;btn();redraw()};
+ busy=false;$('stop').hidden=true;$('panel').querySelectorAll('.pane input,.pane select,#dice').forEach(e=>e.disabled=false);$('undo').disabled=!hist.length;btn();stale=true;pump()};
 $('stop').onclick=()=>stop=true;$('save').onclick=save;
 $('rsave').onclick=()=>{const f=file;file={name:`worldmap_seed${S.seed}_recipe.json`,blob:new Blob([JSON.stringify(S,null,1)])};save().finally(()=>file=f)};
 
 function start(d){let s=d?.S;if(!s)try{s=JSON.parse(localStorage.getItem(NS))}catch{}if(s)S=valid(s);last=JSON.stringify(S);sync();recenter();
  if(!gl)return say('This texture kit needs WebGL 2. Try a current version of Chrome, Edge, Firefox or Safari.');
- const init=()=>{try{buf=null;P1=prog('fs1');P2=prog('fs2');setMask(null);drawOK=true;say();redraw()}catch(e){say('The surfaces could not start on this graphics chip.');console.error(e)}};
+ const init=async()=>{try{slots={};cur=null;P1={};[P2,P3]=await Promise.all([prog('fs2'),prog('fs3')]);setMask(maskImg);drawOK=true;keyA='';redraw();show()}catch(e){say('The surfaces could not start on this graphics chip.');console.error(e)}};
  cv.addEventListener('webglcontextlost',e=>{e.preventDefault();drawOK=false;say('The graphics chip was reset. Restarting...')});cv.addEventListener('webglcontextrestored',init);
- setTimeout(init,30);const ro=new ResizeObserver(redraw);ro.observe(cv)}
+ setTimeout(init,30);const ro=new ResizeObserver(()=>{if(drawOK)moved()});ro.observe(cv)}
 window.claude?.hot?.snapshot?.(()=>({S}));
 window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data);
-window.__kit={render,get S(){return S},load,valid,setMask,view,go:(x,y,z)=>{view={x,y,z};draw(1)}};
+window.__kit={render,get S(){return S},load,valid,setMask,view,go:(x,y,z)=>{view={x,y,z};moved()},get idle(){return drawOK&&!running&&!stale&&!far},gl};
 }
 </script></body></html>
