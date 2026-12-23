@@ -9,6 +9,7 @@ A browser tool that generates seamless ground textures for world maps, up to 819
 Open `index.html` in a current version of Chrome, Edge, Firefox or Safari (WebGL 2 is required). Pick a starting point, adjust the sliders, then use the Export tab.
 
 - **Quiet ground:** one calm base tone with colour drift, small texture patches, hills, mountains, tree groves and trails. Starting points: Meadow, Shallow water, Desert flats, Snow plain, Ash waste, Blank parchment.
+- **Deep water:** the same quiet ground tuned for sea. Starting points: Open ocean, Abyss, Seamounts, Storm sea, Tropical deep, Polar sea.
 - **Biome maps:** sixteen surfaces blended by climate into land and sea, or as a patchwork. Load a black and white image to use your own coastline (white is land).
 - **Single surface and swatch sheet:** one material on its own, or all sixteen side by side.
 

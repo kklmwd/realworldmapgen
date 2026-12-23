@@ -63,7 +63,7 @@ select{width:100%}
 </style>
 <aside id="panel"><header><h1>World map texture kit</h1><button id="undo" disabled>Undo</button><button id="dice">New seed</button></header>
 <div id="tabs" role="tablist"></div>
-<section class="pane" id="p0"><h2>Quiet ground</h2><div class="row" id="qpresets"></div><h2>Biome maps</h2><div class="row" id="presets"></div>
+<section class="pane" id="p0"><h2>Quiet ground</h2><div class="row" id="qpresets"></div><h2>Deep water</h2><div class="row" id="dpresets"></div><h2>Biome maps</h2><div class="row" id="presets"></div>
 <h2>Layout</h2><select id="mode" aria-label="Layout"><option value="4">Quiet ground: one calm base with landmarks</option><option value="0">World map: land, sea and climate</option><option value="1">Ground blend: no sea, patchwork of surfaces</option><option value="2">Single surface: one seamless material</option><option value="3">Swatch sheet: all sixteen side by side</option></select>
 <div id="solo"><h2>Surface</h2><select id="pick" aria-label="Single surface"></select></div>
 <div id="g2"></div><div id="g0"></div>
@@ -274,7 +274,8 @@ const Q=[
 [4,'pdens','How often patches appear',0,1,.02,.5],[4,'veins','Pale veins',0,1,.02,0],[4,'ripples','Ripples',0,1,.02,.15],[4,'pits','Pebbles and pits',0,1,.02,.35],[4,'scuffs','Scuffed ground',0,1,.02,.6],[4,'ledges','Broken ledges',0,1,.02,.6],[4,'grainq','Fine grain everywhere',0,1,.02,.5]];
 G.push(...Q);
 const QL=['Base','Light areas','Dark areas','Second hue','Rock','Peaks','Trees'];
-const THEME={Meadow:'687641 7b895a 52643b 7b7a49 4c5262 a9b2bd 4c6124','Shallow water':'698a9d 88a9b4 4b708d 8c9a9a 55717f b9ccd1 3f6a63',Desert:'b89d74 cdb68e 9b8160 b58a66 6d5b52 d8c8b0 6b6c3a',Snow:'c3cdd3 dde4e7 9fb0bd b9bcb8 5f6b7a f2f5f6 46584c',Ash:'5b5753 736e68 45424a 6a5346 34323a 8c8a8c 3b3f33',Parchment:'cdb98f decda7 b5a077 c4a57a 8e7a5c e9ddc2 8c8550'};
+const THEME={Meadow:'687641 7b895a 52643b 7b7a49 4c5262 a9b2bd 4c6124','Shallow water':'698a9d 88a9b4 4b708d 8c9a9a 55717f b9ccd1 3f6a63','Open ocean':'2c5470 3f6d86 1c3d58 35636f 24435a 5c8799 2f5a5c',Seamounts:'2c5470 3f6d86 1c3d58 35636f 27506b 4a7d93 2f5a5c',Abyss:'152c42 21425a 0b1a2b 1c3a47 1b3247 3a6076 1d3d45','Storm sea':'3f5a6b 5f7a88 283f50 4d6869 33485a 8fa3ab 3c5552','Tropical deep':'1f6680 3f95a0 123f61 2f8590 245a6c 7cc0bd 2a6b62','Polar sea':'4b6f82 7497a4 33536a 678a8c 46606f a9c4cb 4d6b6c',
+Desert:'b89d74 cdb68e 9b8160 b58a66 6d5b52 d8c8b0 6b6c3a',Snow:'c3cdd3 dde4e7 9fb0bd b9bcb8 5f6b7a f2f5f6 46584c',Ash:'5b5753 736e68 45424a 6a5346 34323a 8c8a8c 3b3f33',Parchment:'cdb98f decda7 b5a077 c4a57a 8e7a5c e9ddc2 8c8550'};
 const theme=n=>THEME[n].split(' ').map(c=>'#'+c);
 const OUT=[['Colour','colour','sRGB, light baked in as set under Look',3],['Height','height','16-bit greyscale',2],['Normal','normal','Tangent space',3],['Roughness','roughness','Greyscale, linear',1],['Cavity','cavity','Dark in cracks and hollows, for Multiply',1],['Overlay','overlay','Neutral grey detail, for Overlay or Soft Light',1],['Region IDs','region-ids','Flat colour per surface, for quick selections',3]];
 const hex=h=>[0,2,4].map(i=>parseInt(h.slice(i,i+2),16)/255);
@@ -290,6 +291,15 @@ const QP={
 'Snow plain':s=>Object.assign(s,{qc:theme('Snow'),ripples:.45,trees:.4,hills:.5,scuffs:.35,pits:.2,contrast:.22,seed:77}),
 'Ash waste':s=>Object.assign(s,{qc:theme('Ash'),veins:.25,trees:0,peaks:.45,pits:.6,ledges:.9,seed:640}),
 'Blank parchment':s=>Object.assign(s,bare,{qc:theme('Parchment'),hills:0,drift:.6,hue:.4,vig:.7,veins:.3,ripples:0,pits:.3,scuffs:.5,ledges:0,contrast:.2,relief:.3,seed:204})};
+// deep water: no trees or trails; seamounts and ridges are tinted like the sea so they read as submerged
+const sea=(n,o)=>s=>Object.assign(s,bare,{qc:theme(n),clear:0,hills:.3,drift:.75,hue:.4,pdens:.45,veins:0,ripples:.55,pits:.1,scuffs:.25,ledges:0,contrast:.2,relief:.35,light:.3,grainq:.35},o);
+const DP={
+'Open ocean':sea('Open ocean',{vig:.35,seed:1204}),
+'Abyss':sea('Abyss',{drift:.9,vig:.55,pdens:.62,ripples:.4,scuffs:.55,ledges:.35,hills:.6,contrast:.34,relief:.65,light:.45,seed:3318}),
+'Seamounts':sea('Seamounts',{peaks:.42,psize:1.6,hills:.55,ledges:.25,ripples:.3,scuffs:.25,vig:.3,relief:.3,light:.2,seed:5021}),
+'Storm sea':sea('Storm sea',{ripples:.8,pdens:.8,veins:.6,scuffs:.1,pits:0,hills:.35,contrast:.22,relief:.36,light:.32,scale:1.2,seed:742}),
+'Tropical deep':sea('Tropical deep',{drift:1,hue:.6,veins:.45,ripples:.45,pits:.25,vig:.25,seed:2716}),
+'Polar sea':sea('Polar sea',{veins:.55,pdens:.6,scuffs:.4,ripples:.35,vig:.3,seed:6190})};
 const PRE={
 'Balanced world':s=>{s.mode=0},
 'Parched':s=>{s.mode=0;amt(s,{d:0,3:.6,4:.8,5:.6,6:.6,11:.7,13:.4,14:.5,1:.15});s.sea=-.2;s.band=.3;s.seed=812},
@@ -416,7 +426,7 @@ $('g0').innerHTML='<h2>Regions</h2>'+G.filter(g=>g[0]===0).map(g=>slider('s-'+g[
 $('g1').innerHTML='<h2>Texture</h2>'+G.filter(g=>g[0]===1).map(g=>slider('s-'+g[1],...g.slice(2,6))).join('')+'<div class="ck"><input type="color" id="tint"><label for="tint">Tint colour</label></div>';
 for(const[i,t]of[[2,'Landmarks'],[3,'Colour drift'],[4,'Texture patches']])$('g'+i).innerHTML=`<h2>${t}</h2>`+Q.filter(g=>g[0]===i).map(g=>slider('s-'+g[1],...g.slice(2,6))).join('');
 $('themes').innerHTML=Object.keys(THEME).map(k=>`<button>${k}</button>`).join('');$('qpresets').innerHTML=Object.keys(QP).map(k=>`<button>${k}</button>`).join('');
-$('qcols').innerHTML=QL.map((l,i)=>`<div class="ck"><input type="color" id="q${i}"><label for="q${i}">${l}</label></div>`).join('');
+$('dpresets').innerHTML=Object.keys(DP).map(k=>`<button>${k}</button>`).join('');$('qcols').innerHTML=QL.map((l,i)=>`<div class="ck"><input type="color" id="q${i}"><label for="q${i}">${l}</label></div>`).join('');
 $('presets').innerHTML=Object.keys(PRE).map(k=>`<button>${k}</button>`).join('');$('pals').innerHTML=Object.keys(PAL).map(k=>`<button>${k}</button>`).join('');
 $('mats').innerHTML=M.map((m,i)=>`<div class="m"><div class="mt"><input type="color" id="m${i}a" aria-label="${m[0]} base colour"><input type="color" id="m${i}b" aria-label="${m[0]} accent colour"><b>${m[0]}</b><button data-s="${i}" aria-expanded="false" aria-label="${m[0]} shape">Shape</button></div>${i?slider(`m${i}-amt`,'Amount',0,1,.02):''}<div id="m${i}x" hidden>${KL.map((k,j)=>slider(`m${i}-${j}-0`,k,0,1,.02)+slider(`m${i}-${j}-1`,k+(j===5?': bands':': fineness'),j===5?4:10,j===5?40:600,j===5?1:5)).join('')}${slider(`m${i}-mot`,'Large tonal drift',0,1,.02)}${slider(`m${i}-rough`,'Roughness',0,1,.02)}<button data-v="${i}">View alone</button></div></div>`).join('');
 $('outs').innerHTML=OUT.map((o,i)=>`<label class="ck"><input type="checkbox" id="o${i}"><span>${o[0]}<small>${o[2]}</small></span></label>`).join('');
@@ -430,7 +440,7 @@ OUT.forEach((_,i)=>{binds.push(()=>$('o'+i).checked=S.outs.includes(i));$('o'+i)
 const btn=()=>{$('go').disabled=!S.outs.length||busy;$('go').textContent=S.outs.length===1?'Export PNG':`Export ${S.outs.length} maps as ZIP`};
 const sync=()=>{binds.forEach(f=>f());vis();btn()};
 const load=s=>{const a=aspect();S=s;if(a!==aspect())recenter();sync();changed()};
-$('presets').onclick=$('qpresets').onclick=e=>{const f=PRE[e.target.textContent]||QP[e.target.textContent];if(!f)return;const s=base();s.outs=S.outs;s.dx=S.dx;f(s);if(s.mode===0)s.size='8192x4096';if(s.pal)setPal(s,s.pal);delete s.pal;load(s)};
+$('presets').onclick=$('qpresets').onclick=$('dpresets').onclick=e=>{const f=PRE[e.target.textContent]||QP[e.target.textContent]||DP[e.target.textContent];if(!f)return;const s=base();s.outs=S.outs;s.dx=S.dx;f(s);if(s.mode===0)s.size='8192x4096';if(s.pal)setPal(s,s.pal);delete s.pal;load(s)};
 $('pals').onclick=e=>{const n=e.target.textContent;if(PAL[n]){setPal(S,n);sync();changed()}};
 $('mats').onclick=e=>{const s=e.target.dataset.s,v=e.target.dataset.v;if(s){const x=$(`m${s}x`);x.hidden=!x.hidden;e.target.setAttribute('aria-expanded',!x.hidden)}if(v){if(S.mode===2&&S.pick===+v)S.mode=0;else{S.mode=2;S.pick=+v}sync();changed()}};
 $('dice').onclick=()=>{S.seed=Math.floor(Math.random()*1e5);sync();changed()};
